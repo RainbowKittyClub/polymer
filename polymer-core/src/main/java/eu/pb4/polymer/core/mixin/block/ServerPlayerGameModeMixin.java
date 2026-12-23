@@ -28,7 +28,6 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -50,10 +49,7 @@ public abstract class ServerPlayerGameModeMixin implements ServerPlayerGameModeE
 
     @Shadow
     private boolean isDestroyingBlock;
-    @Shadow
-    private int delayedTickStart;
-    @Shadow
-    private int gameTicks;
+
     @Unique
     private int polymer$sequence = 0;
 
@@ -64,7 +60,7 @@ public abstract class ServerPlayerGameModeMixin implements ServerPlayerGameModeE
     private int polymer$blockBreakingCooldown;
 
     @Unique
-    private boolean polymer$hasMiningFatigue;
+    private boolean polymer$hasClientMiningPrevention;
 
     @Unique
     @Nullable
@@ -94,11 +90,6 @@ public abstract class ServerPlayerGameModeMixin implements ServerPlayerGameModeE
     @Nullable
     private BlockPos polymer$clientBrokenPos;
 
-    @ModifyArg(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerPlayerGameMode;incrementDestroyProgress(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;I)F", ordinal = 0))
-    private int polymer$fixBrokenVanillaTickCountMojangPlsFix(int tickCount) {
-        return this.delayedTickStart == tickCount ? this.gameTicks - this.delayedTickStart : tickCount;
-    }
-
     @Inject(method = "incrementDestroyProgress", at = @At("TAIL"))
     private void polymer_breakIfTakingTooLong(BlockState state, BlockPos pos, int i, CallbackInfoReturnable<Float> cir) {
         if (this.polymer$shouldMineServerSide(pos, state)) {
@@ -126,11 +117,11 @@ public abstract class ServerPlayerGameModeMixin implements ServerPlayerGameModeE
             } else {
                 var k = this.polymer$currentBreakingProgress > 0.0F ? (int) (this.polymer$currentBreakingProgress * 10) : -1;
                 this.player.connection.send(new ClientboundBlockDestructionPacket(-1, pos, k));
-                polymer$sendMiningFatigue();
+                this.polymer$sendClientMiningPrevention();
                 PolymerBlockUtils.BREAKING_PROGRESS_UPDATE.invoker().onBreakingProgressUpdate(player, pos, state, k);
             }
-        } else if (this.polymer$hasMiningFatigue) {
-            this.polymer$clearMiningEffect();
+        } else {
+            this.polymer$clearClientMiningPrevention();
         }
     }
 
@@ -157,7 +148,7 @@ public abstract class ServerPlayerGameModeMixin implements ServerPlayerGameModeE
                 float clientDelta = clientState.getDestroyProgress(this.player, this.level, pos);
 
                 // Fatigue it had received, or a removal it had not
-                var clientHasFatigue = this.polymer$hasMiningFatigue
+                var clientHasFatigue = this.polymer$hasClientMiningPrevention
                         ? !this.polymer$isInFlight(this.polymer$fatigueSentTick)
                         : this.polymer$isInFlight(this.polymer$fatigueClearedTick);
                 if (clientDelta >= 1.0f && !clientHasFatigue) {
@@ -170,16 +161,14 @@ public abstract class ServerPlayerGameModeMixin implements ServerPlayerGameModeE
                 PolymerBlockUtils.BREAKING_PROGRESS_UPDATE.invoker().onBreakingProgressUpdate(player, pos, serverState, 0);
 
                 if (serverDelta < 1.0f) {
-                    polymer$sendMiningFatigue();
+                    this.polymer$sendClientMiningPrevention();
                 }
             } else if (action == ServerboundPlayerActionPacket.Action.ABORT_DESTROY_BLOCK) {
-                if (this.polymer$hasMiningFatigue) {
-                    this.polymer$clearMiningEffect();
-                }
+                this.polymer$clearClientMiningPrevention();
                 this.player.connection.send(new ClientboundBlockDestructionPacket(-1, pos, -1));
             }
-        } else if (this.polymer$hasMiningFatigue) {
-            this.polymer$clearMiningEffect();
+        } else {
+            this.polymer$clearClientMiningPrevention();
         }
     }
 
@@ -199,8 +188,8 @@ public abstract class ServerPlayerGameModeMixin implements ServerPlayerGameModeE
             if (action == ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK) {
                 this.destroyProgressStart += polymer$blockBreakingCooldown;
             }
-        } else if (this.polymer$hasMiningFatigue) {
-            this.polymer$clearMiningEffect();
+        } else {
+            this.polymer$clearClientMiningPrevention();
         }
     }
 
@@ -212,7 +201,7 @@ public abstract class ServerPlayerGameModeMixin implements ServerPlayerGameModeE
     @Inject(method = "destroyAndAck", at = @At("HEAD"))
     private void polymer$clearEffects(BlockPos pos, int sequence, String reason, CallbackInfo ci) {
         if (!PolymerImpl.PREDICTIVE_SERVER_MINING || !polymer$shouldMineServerSidePredictive()) {
-            this.polymer$clearMiningEffect();
+            this.polymer$clearClientMiningPrevention();
         }
     }
 
@@ -224,11 +213,11 @@ public abstract class ServerPlayerGameModeMixin implements ServerPlayerGameModeE
 
         // Packets only on a flip or a due refresh, as this runs every tick for every player
         if (this.polymer$shouldMineServerSidePredictive()) {
-            if (!this.polymer$hasMiningFatigue || this.polymer$isFatigueRefreshDue()) {
-                this.polymer$sendMiningFatigue();
+            if (!this.polymer$hasClientMiningPrevention || this.polymer$isFatigueRefreshDue()) {
+                this.polymer$sendClientMiningPrevention();
             }
-        } else if (this.polymer$hasMiningFatigue || this.polymer$currentlyMinedPos != null) {
-            this.polymer$clearMiningEffect();
+        } else if (this.polymer$hasClientMiningPrevention || this.polymer$currentlyMinedPos != null) {
+            this.polymer$clearClientMiningPrevention();
         }
     }
 
@@ -264,12 +253,12 @@ public abstract class ServerPlayerGameModeMixin implements ServerPlayerGameModeE
     }
 
     @Unique
-    private void polymer$sendMiningFatigue() {
+    private void polymer$sendClientMiningPrevention() {
         this.polymer$fatigueRefreshTick = this.level.getServer().getTickCount();
-        if (!this.polymer$hasMiningFatigue) {
+        if (!this.polymer$hasClientMiningPrevention) {
             this.polymer$fatigueSentTick = this.level.getServer().getTickCount();
         }
-        this.polymer$hasMiningFatigue = true;
+        this.polymer$hasClientMiningPrevention = true;
         var x = new AttributeInstance(Attributes.BLOCK_BREAK_SPEED, (a) -> {
         });
         x.setBaseValue(-9999);
@@ -288,13 +277,13 @@ public abstract class ServerPlayerGameModeMixin implements ServerPlayerGameModeE
     }
 
     @Unique
-    private void polymer$clearMiningEffect() {
-        if (this.polymer$hasMiningFatigue) {
+    private void polymer$clearClientMiningPrevention() {
+        if (this.polymer$hasClientMiningPrevention) {
             this.polymer$fatigueClearedTick = this.level.getServer().getTickCount();
+            this.polymer$hasClientMiningPrevention = false;
+            this.player.connection.send(new ClientboundUpdateAttributesPacket(this.player.getId(),
+                    List.of(Objects.requireNonNull(this.player.getAttribute(Attributes.BLOCK_BREAK_SPEED)))));
         }
-        this.polymer$hasMiningFatigue = false;
-        this.player.connection.send(new ClientboundUpdateAttributesPacket(this.player.getId(),
-                List.of(Objects.requireNonNull(this.player.getAttribute(Attributes.BLOCK_BREAK_SPEED)))));
 
         if (this.polymer$currentlyMinedPos != null) {
             PolymerBlockUtils.BREAKING_PROGRESS_UPDATE.invoker().onBreakingProgressUpdate(player, this.polymer$currentlyMinedPos, this.polymer$currentlyMinedState, -1);

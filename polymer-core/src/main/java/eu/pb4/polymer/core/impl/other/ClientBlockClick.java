@@ -100,8 +100,9 @@ public final class ClientBlockClick {
         if (pin != null) {
             predicted = pin.apply(predicted);
         }
-        var place = predicted.getSoundType().getPlaceSound();
-        return new ClientBlockClick(Outcome.PLACED, use, PolymerBlockItemStandIns.isMuted(place, context) ? null : place);
+        var place = PolymerBlockItemStandIns.hasMutedBlockSounds(predicted) ? null : predicted.getSounds(player.level())
+                .placeSound().map(sound -> sound.value()).filter(sound -> !PolymerBlockItemStandIns.isMuted(sound, context)).orElse(null);
+        return new ClientBlockClick(Outcome.PLACED, use, place);
     }
 
     /**
@@ -186,7 +187,7 @@ public final class ClientBlockClick {
         return FINAL_EXCLUSION.get() != null;
     }
 
-    /** Called when BlockItem.place reaches its sound, so the interaction knows it placed and where. */
+    /** Called when BlockItem.place reaches its game event, so the interaction knows it placed and where. */
     public static void markPlaced(BlockPos pos) {
         PLACED_AT.set(pos.immutable());
     }

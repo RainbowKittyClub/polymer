@@ -42,6 +42,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.biome.Biomes;
+import net.minecraft.world.level.biome.NoiseBiomeResolver;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.border.WorldBorder;
@@ -212,8 +213,6 @@ public final class FakeWorld extends Level implements LightChunk {
         try {
             worldUnsafe = (FakeWorld) UnsafeAccess.UNSAFE.allocateInstance(FakeWorld.class);
             var accessor = (LevelAccessor) worldUnsafe;
-            accessor.polymer$setBiomeAccess(new BiomeManager(worldUnsafe, 1L));
-            accessor.polymer$setDebugWorld(true);
             accessor.polymer$setProperties(new FakeWorldProperties());
             accessor.polymer$setRegistryKey(ResourceKey.create(Registries.DIMENSION, Identifier.fromNamespaceAndPath("polymer", "fake_world")));
             //accessor.polymer$setDimensionKey(DimensionTypes.OVERWORLD);
@@ -334,7 +333,7 @@ public final class FakeWorld extends Level implements LightChunk {
     };
 
     private FakeWorld(WritableLevelData properties, ResourceKey<Level> registryRef, Holder<DimensionType> dimensionType, boolean isClient, boolean debugWorld, long seed) {
-        super(properties, registryRef, FALLBACK_REGISTRY_MANAGER, dimensionType, isClient, debugWorld, seed, 0);
+        super(properties, registryRef, FALLBACK_REGISTRY_MANAGER, dimensionType, isClient, 0);
     }
 
     @Override
@@ -355,11 +354,6 @@ public final class FakeWorld extends Level implements LightChunk {
     @Override
     public void explode(@Nullable Entity entity, @Nullable DamageSource damageSource, @Nullable ExplosionDamageCalculator behavior, double x, double y, double z, float power, boolean createFire, ExplosionInteraction explosionSourceType, ParticleOptions smallParticle, ParticleOptions largeParticle, WeightedList<ExplosionParticleInfo> blockParticles, Holder<SoundEvent> soundEvent) {
 
-    }
-
-    @Override
-    public String gatherChunkSourceStats() {
-        return "FakeWorld!";
     }
 
     @Override
@@ -476,7 +470,7 @@ public final class FakeWorld extends Level implements LightChunk {
     }
 
     @Override
-    public Holder<Biome> getUncachedNoiseBiome(int biomeX, int biomeY, int biomeZ) {
+    public Holder<Biome> getUncachedBiome(int x, int y, int z) {
         return getBiome(null);
     }
 

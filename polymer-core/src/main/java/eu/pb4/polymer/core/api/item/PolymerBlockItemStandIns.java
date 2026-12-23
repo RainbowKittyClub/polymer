@@ -7,6 +7,8 @@ import eu.pb4.polymer.core.api.block.PolymerBlockUtils;
 import eu.pb4.polymer.resourcepack.api.PolymerResourcePackUtils;
 import net.fabricmc.fabric.api.networking.v1.context.PacketContext;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.item.BlockItem;
@@ -71,6 +73,7 @@ public final class PolymerBlockItemStandIns {
     private static final Map<Class<?>, Boolean> SURVIVAL_RULES = new ConcurrentHashMap<>();
     private static final List<Predicate<BlockState>> INVISIBLE = new CopyOnWriteArrayList<>();
     private static final List<BiPredicate<SoundEvent, PacketContext>> MUTED = new CopyOnWriteArrayList<>();
+    private static final List<Predicate<BlockState>> MUTED_BLOCK_SOUNDS = new CopyOnWriteArrayList<>();
     private static final List<Predicate<BlockState>> UNSTABLE = new CopyOnWriteArrayList<>();
 
     private PolymerBlockItemStandIns() {
@@ -145,6 +148,22 @@ public final class PolymerBlockItemStandIns {
     public static void registerUnstableState(Predicate<BlockState> predicate) {
         UNSTABLE.add(predicate);
         CACHE.clear();
+    }
+
+    /** Marks block sound sets silenced by the server at registry sync, independent of pack status. */
+    public static void registerMutedBlockSounds(Predicate<BlockState> predicate) {
+        MUTED_BLOCK_SOUNDS.add(predicate);
+        CACHE.clear();
+    }
+
+    /** Whether registry synchronization removes this state's sounds on the client. */
+    public static boolean hasMutedBlockSounds(BlockState state) {
+        for (var predicate : MUTED_BLOCK_SOUNDS) {
+            if (predicate.test(state)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** True when something registered through {@link #registerUnstableState} marks this state. */
@@ -242,11 +261,21 @@ public final class PolymerBlockItemStandIns {
         if (hasSurvivalRule(standIn.getBlock())) {
             return Failure.SURVIVAL_RULE;
         }
-        var place = standIn.getSoundType().getPlaceSound();
-        if (!isMuted(place, context)) {
-            for (var state : real.getStateDefinition().getPossibleStates()) {
-                if (!state.getSoundType().getPlaceSound().location().equals(place.location())) {
-                    return Failure.SOUND;
+        if (!hasMutedBlockSounds(standIn) && standIn.getSounds().isPresent()) {
+            // 26.4 sound sets are data-driven. Without a registry, only identical keys are safe.
+            var access = context == null ? null : context.get(PacketContext.REGISTRY_ACCESS);
+            var sets = access == null ? null : access.lookup(Registries.BLOCK_SOUND_SET).orElse(null);
+            var group = sets == null ? null : standIn.getSounds().flatMap(sets::get).orElse(null);
+            var place = group == null ? null : group.value().placeSound().map(Holder::value).orElse(null);
+            if (group == null || (place != null && !isMuted(place, context))) {
+                for (var state : real.getStateDefinition().getPossibleStates()) {
+                    if (standIn.getSounds().equals(state.getSounds())) {
+                        continue;
+                    }
+                    if (place == null || state.getSounds().flatMap(sets::get).flatMap(set -> set.value().placeSound())
+                            .filter(sound -> sound.value().location().equals(place.location())).isEmpty()) {
+                        return Failure.SOUND;
+                    }
                 }
             }
         }

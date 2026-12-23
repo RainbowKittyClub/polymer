@@ -21,6 +21,9 @@
   "license": "LGPLv3",
   "icon": "assets/icon.png",
   "environment": "*",
+  "depends": {
+    "minecraft": ">=26.4.1 <26.5"
+  },
   "custom": {
     "modmenu": {
       "links": { "modmenu.discord": "https://pb4.eu/discord" }

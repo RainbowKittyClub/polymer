@@ -36,18 +36,19 @@ public class DefaultModelData {
     private static final Predicate<BlockState> NOT_WATERLOGGED_PREDICATE = (state -> !(state.getBlock() instanceof SimpleWaterloggedBlock && state.getValue(BlockStateProperties.WATERLOGGED)));
 
     /**
-     * Real states of blocks 26.1 or 26.2 clients lack, each mapped to a look-alike that ViaBackwards
+     * Real states of blocks older clients lack, each mapped to a look-alike that ViaBackwards
      * turns into no carrier state for them, as a requested carrier's own real states are.
      */
     public static final Map<BlockState, BlockState> OLDER_CLIENT_REMAPS = new IdentityHashMap<>();
 
-    // New in 26.2 or 26.3: ViaBackwards turns them into other blocks for 26.1 and 26.2 clients, so they can't carry
+    // New since 26.1: ViaBackwards turns them into other blocks for older clients, so they can't carry
     // a model, and some of their real states would turn into carrier states there.
     private static final Set<Block> NEWER_THAN_OLDEST_CLIENT = new HashSet<>(List.of(
             Blocks.SULFUR_SLAB, Blocks.POLISHED_SULFUR_SLAB, Blocks.SULFUR_BRICK_SLAB, Blocks.CINNABAR_SLAB,
             Blocks.POLISHED_CINNABAR_SLAB, Blocks.CINNABAR_BRICK_SLAB, Blocks.POPLAR_SAPLING, Blocks.YELLOW_POPLAR_LEAVES,
             Blocks.ORANGE_POPLAR_LEAVES, Blocks.RED_POPLAR_LEAVES, Blocks.POPLAR_SHELF, Blocks.POPLAR_SLAB,
-            Blocks.POPLAR_FENCE_GATE, Blocks.POPLAR_DOOR, Blocks.POPLAR_TRAPDOOR, Blocks.STRAW_BED));
+            Blocks.POPLAR_FENCE_GATE, Blocks.POPLAR_DOOR, Blocks.POPLAR_TRAPDOOR, Blocks.STRAW_BED,
+            Blocks.CALCITE_SLAB, Blocks.POLISHED_CALCITE_BRICK_SLAB, Blocks.PACKED_ICE_BRICK_SLAB, Blocks.SNOW_BRICK_SLAB));
 
     static {
         NEWER_THAN_OLDEST_CLIENT.addAll(Blocks.WOOL_SLAB.asList());
@@ -134,7 +135,7 @@ public class DefaultModelData {
 
         {
             var list = new ReferenceArrayList<BlockState>();
-            for (int i = 2; i < 7; i++) {
+            for (int i = 1; i < 7; i++) {
                 var state = Blocks.FARMLAND.defaultBlockState().setValue(FarmlandBlock.MOISTURE, i);
                 list.add(state);
             }
@@ -240,6 +241,22 @@ public class DefaultModelData {
         }
 
         {
+            var states = new ReferenceArrayList<BlockState>();
+
+            for (var inverted : bools) {
+                var defaultState = Blocks.DAYLIGHT_DETECTOR.defaultBlockState().setValue(DaylightDetectorBlock.INVERTED, inverted)
+                        .setValue(DaylightDetectorBlock.POWER, 0);
+                for (int i = 1; i <= 15; i++) {
+                    var state = defaultState.setValue(DaylightDetectorBlock.POWER, i);
+                    states.add(state);
+                    SPECIAL_REMAPS.put(state, defaultState);
+                }
+            }
+
+            USABLE_STATES.put(BlockModelType.DAYLIGHT_DETECTOR, states);
+        }
+
+        {
             var r = new ReferenceArrayList<BlockState>();
             var w = new ReferenceArrayList<BlockState>();
 
@@ -331,6 +348,7 @@ public class DefaultModelData {
                     Blocks.PALE_OAK_SHELF,
                     Blocks.POPLAR_SHELF,
                     Blocks.CHERRY_SHELF,
+                    Blocks.CRIMSON_SHELF,
                     Blocks.WARPED_SHELF
             )) {
                 for (var chain : SideChainPart.values()) {
@@ -643,7 +661,11 @@ public class DefaultModelData {
                     Pair.of(Blocks.SULFUR_BRICK_SLAB, Blocks.SULFUR_BRICKS),
                     Pair.of(Blocks.CINNABAR_SLAB, Blocks.CINNABAR),
                     Pair.of(Blocks.POLISHED_CINNABAR_SLAB, Blocks.POLISHED_CINNABAR),
-                    Pair.of(Blocks.CINNABAR_BRICK_SLAB, Blocks.CINNABAR_BRICKS)
+                    Pair.of(Blocks.CINNABAR_BRICK_SLAB, Blocks.CINNABAR_BRICKS),
+                    Pair.of(Blocks.CALCITE_SLAB, Blocks.CALCITE),
+                    Pair.of(Blocks.POLISHED_CALCITE_BRICK_SLAB, Blocks.POLISHED_CALCITE_BRICKS),
+                    Pair.of(Blocks.PACKED_ICE_BRICK_SLAB, Blocks.PACKED_ICE_BRICKS),
+                    Pair.of(Blocks.SNOW_BRICK_SLAB, Blocks.SNOW_BRICKS)
             ));
 
             for (var c : DyeColor.values()) {
